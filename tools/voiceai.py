@@ -36,11 +36,12 @@ def trimmed(x, rate, level=0.02):
     return x[max(0, loud[0] - pad):loud[-1] + pad]
 
 
-def reference(voice, lang="USen", seconds=25.0, skip=()):
-    """The NPC's clips in one row; returns (samples, rate, names used)."""
+def reference(voice, lang="USen", seconds=25.0, skip=(), cutscenes=False):
+    """The NPC's clips in one row; returns (samples, rate, names used).
+    `cutscenes`: its cutscene lines (Dm_, Ev_) too, for a voice that has little else."""
     prefix = "NV_%s_%s_" % (lang, voice) if voice.startswith("Custom_") else "NV_%s_" % voice
     names = [os.path.basename(p)[:-5] for p in glob.glob(os.path.join(bwav.STREAM, prefix + "*.bwav"))]
-    names = [n for n in names if not n[len(prefix):].startswith(("Dm_", "Ev_")) and n not in skip]
+    names = [n for n in names if (cutscenes or not n[len(prefix):].startswith(("Dm_", "Ev_"))) and n not in skip]
     rank = lambda n: next((i for i, e in enumerate(ORDER) if n[len(prefix):].startswith(e)), len(ORDER))
     names.sort(key=lambda n: (rank(n), n))
     parts, used, total, rate = [], [], 0, 48000

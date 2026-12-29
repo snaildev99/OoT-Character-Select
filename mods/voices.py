@@ -72,6 +72,7 @@ VOICES = {
     "Mido": ("Mi", ["Mido", "Kokiri_MC_001", "Kokiri_MC_002", "Kokiri_MC_003", "Kokiri_MC_004"]),      # and every other Kokiri boy Mido's
     "GreatFairy": ("Gf", ["Great Fairy"], "adult"),             # snaildev, 2026-11-13: these two on adult Link's base
     "DaruniaJr": ("Dj", ["Darunia's son"], "adult"),
+    "Custom_Rauru": ("Ra", ["Rauru", "Darunia"], "adult"),
 }
 # Both ages (2026-11-13): a voice has one archive per age of Link, each made from that
 # age's own clips. A voice's base age (third entry above, "child" when left out) is the
@@ -81,6 +82,13 @@ VOICES = {
 BANKS = {"child": "Player_Child", "adult": "Player_Adult"}
 ARCHIVES = {"child": "PlayerVoice_Child_%s.bars", "adult": "PlayerVoice_Adult_%s.bars"}
 APART = 3
+# Voices far from Link's pitch: semitones from the base age's clips (the other age adds
+# APART as usual). Without an entry a voice keeps the pitch of its base age.
+SHIFTS = {"Custom_Rauru": -18}      # Rauru talks about 19 semitones below adult Link
+# Voices with (almost) no talk reactions: their cutscene lines are the reference too.
+CUTSCENES = ("Custom_Rauru",)
+# Voices made for one age of Link only: at the other age their characters keep his voice.
+ONE_AGE = {"Custom_Rauru": "adult"}
 MOD = "Character (voice test)"      # "(" sorts before every letter: its size table is the one taken
 ARCHIVE = "PlayerVoice_Child_%s.bars"
 LIST = "%s_V%02X"                   # the player's list name, the stored character number
@@ -128,9 +136,14 @@ def base_of(voice):
     return v[2] if len(v) > 2 else "child"
 
 
+def ages_of(voice):
+    return (ONE_AGE[voice],) if voice in ONE_AGE else tuple(BANKS)
+
+
 def shift_for(voice, age):
     """Semitones the conversion moves this age's clips by."""
-    return 0 if base_of(voice) == age else APART if age == "adult" else -APART
+    other_age = 0 if base_of(voice) == age else APART if age == "adult" else -APART
+    return SHIFTS.get(voice, 0) + other_age
 
 
 def assets(age="child"):
@@ -167,6 +180,12 @@ def tidy(report, vo, names, d):
 
 
 # ---------------------------------------------------------------- measuring
+def pitch_floor(shift=0):
+    """Praat's lowest pitch in Hz: 120, lower for a clip moved down by more than the two
+    Links are apart (with 120 a deep voice is read an octave up, or not at all)."""
+    return 120.0 if shift >= -APART else max(40.0, 120 * 2 ** (shift / 12))
+
+
 def pitch_of(x):
     """(median pitch in Hz or 0, seconds of voiced sound)."""
     import parselmouth
@@ -178,25 +197,31 @@ def pitch_of(x):
     return (float(np.median(f)), len(f) * 0.005) if len(f) else (0.0, 0.0)
 
 
-def pitch_track(x):
-    """Pitch per 5 ms frame (0 = unvoiced)."""
+def pitch_track(x, shift=0):
+    """(time of each 5 ms frame, its pitch or 0 = unvoiced)."""
     import parselmouth
-    if len(x) < RATE * 0.05:
-        return np.zeros(0)
+    floor = pitch_floor(shift)
+    if len(x) < RATE * max(0.05, 3 / floor):        # Praat needs three periods of the floor
+        return np.zeros(0), np.zeros(0)
     snd = parselmouth.Sound(x.astype(np.float64), sampling_frequency=RATE)
-    return snd.to_pitch_ac(time_step=0.005, pitch_floor=120, pitch_ceiling=1000).selected_array["frequency"]
+    pitch = snd.to_pitch_ac(time_step=0.005, pitch_floor=floor, pitch_ceiling=1000)
+    return pitch.xs(), pitch.selected_array["frequency"]
 
 
-def pitch_apart(x, y):
+def pitch_apart(x, y, shift=0):
     """Semitones between two clips of the same length, over the frames where both
     have a pitch (median; None when they share less than 0.04 s). Frame by frame,
     because the medians of two clips differ as soon as one has a few more frames."""
-    a, b = pitch_track(x), pitch_track(y)
-    n = min(len(a), len(b))
-    both = (a[:n] > 0) & (b[:n] > 0)
+    (at, a), (bt, b) = pitch_track(x), pitch_track(y, shift)
+    if not len(a) or not len(b):
+        return None
+    # by time, not by number: a lower floor has a wider window and starts later
+    near = np.clip(np.rint((at - bt[0]) / 0.005).astype(int), 0, len(b) - 1)
+    b = np.where(abs(bt[near] - at) <= 0.0026, b[near], 0)
+    both = (a > 0) & (b > 0)
     if both.sum() < 8:
         return None
-    return float(np.median(12 * np.log2(b[:n][both] / a[:n][both])))
+    return float(np.median(12 * np.log2(b[both] / a[both])))
 
 
 def envelope(x, hop=240):
@@ -266,9 +291,9 @@ def convert(voice, redo=False, more=0, age="child"):
     report["tries"] = seed0 - 1337 + tries
     report["shift"] = shift
     # as much of the voice as fits beside a row (Saria has 21.7 s in all: unchanged by the limit)
-    ref, rate, used = voiceai.reference(voice, seconds=30 - ROW - 0.6)
+    ref, rate, used = voiceai.reference(voice, seconds=30 - ROW - 0.6, cutscenes=voice in CUTSCENES)
     if len(ref) / rate + ROW + 0.5 > 30:        # the last clip's gap went over (Malon_Adult)
-        ref, rate, used = voiceai.reference(voice, seconds=30 - ROW - 0.75)
+        ref, rate, used = voiceai.reference(voice, seconds=30 - ROW - 0.75, cutscenes=voice in CUTSCENES)
     work = os.path.join(ROOT, "build-voice", "ai", "work", voice if age == "child" else voice + "_" + age)
     os.makedirs(work, exist_ok=True)
     ref_path = os.path.join(work, "reference.wav")
@@ -328,7 +353,7 @@ def convert(voice, redo=False, more=0, age="child"):
             for a in row:
                 x = clips[a]
                 y, match, off = lined_up(out, places[a], len(x), x)
-                semis = pitch_apart(x, y)
+                semis = pitch_apart(x, y, shift)
                 why = None
                 if match < MIN_MATCH:
                     why = "loudness curve match %.2f" % match
@@ -835,7 +860,7 @@ def in_the_way():
     installs again). -> their names; empty = our install is fine as it is."""
     import rstb
     ours = rstb.Rstb(nxfmt.read(os.path.join(BUILD, MOD, "romfs", rstb.PATH.replace("/", os.sep))))
-    own = [BARSLIST[:-3]] + ["Sound/Resource/" + a % label(v).replace(" ", "_") for v in VOICES for a in ARCHIVES.values()]
+    own = [BARSLIST[:-3]] + ["Sound/Resource/" + a % label(v).replace(" ", "_") for v in VOICES for a in (ARCHIVES[g] for g in ages_of(v))]
     out = []
     for folder in sorted(os.listdir(EDEN_LOAD)) if os.path.isdir(EDEN_LOAD) else []:
         p = os.path.join(EDEN_LOAD, folder, "romfs", rstb.PATH.replace("/", os.sep))
@@ -874,7 +899,7 @@ def build():
     stock_raw = open(os.path.join(bwav.SOUND, BANK + ".bars.zs"), "rb").read()
     lines, lists, sizes, built = [], {}, {}, {}
     only_age = sys.argv[sys.argv.index("--age") + 1] if "--age" in sys.argv else None
-    for voice, age in [(v, a) for v in sorted(VOICES) for a in ("child", "adult")]:
+    for voice, age in [(v, a) for v in sorted(VOICES) for a in ages_of(v)]:
         characters, bank = VOICES[voice][1], BANKS[age]
         named = [a for a in sys.argv[1:] if a in VOICES]        # --redo / --more for these voices (and --age) only
         mine = (not named or voice in named) and only_age in (None, age)
@@ -1049,7 +1074,7 @@ def fits_installed():
     base, where = installed_table()
     ours = rstb.Rstb(nxfmt.read(os.path.join(BUILD, MOD, "romfs", rstb.PATH.replace("/", os.sep))))
     if base:
-        own = [BARSLIST[:-3]] + ["Sound/Resource/" + a % label(v).replace(" ", "_") for v in VOICES for a in ARCHIVES.values()]
+        own = [BARSLIST[:-3]] + ["Sound/Resource/" + a % label(v).replace(" ", "_") for v in VOICES for a in (ARCHIVES[g] for g in ages_of(v))]
         assert covers(ours, rstb.Rstb(base), own), "the installed size table changed since this build: build again"
     # no byte of the executable patched twice, no file of another folder shadowed but the size table
     mine = ips_ranges(os.path.join(BUILD, MOD, "exefs", exepatch.BUILD_ID + ".ips"))
@@ -1130,7 +1155,7 @@ def prepare():
     only_age = sys.argv[sys.argv.index("--age") + 1] if "--age" in sys.argv else None
     more = int(sys.argv[sys.argv.index("--more") + 1]) if "--more" in sys.argv else 0
     for voice in sorted(VOICES):
-        for age in BANKS:
+        for age in ages_of(voice):
             mine = (not named or voice in named) and only_age in (None, age)
             packed(voice, convert(voice, mine and "--redo" in sys.argv, more if mine else 0, age), age)
     # done here: the build below finds everything in the cache

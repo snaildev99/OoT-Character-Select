@@ -56,7 +56,7 @@ Planned:
 ## How playable the characters are
 
 - **Every character** is a model swap on Link's animations, at the character's own proportions, with basic facial animation and legs that follow slopes and ledges.
-- **With their own voice:** Saria, young Zelda, Mido, young Ruto, young and adult Malon, Fado, the Great Fairy and Darunia's son. The other Kokiri boys speak with Mido's voice and the other Kokiri girls with Fado's. Everybody else has Link's.
+- **With their own voice:** Saria, young Zelda, Mido, young Ruto, young and adult Malon, Fado, the Great Fairy, Darunia's son and Rauru. The other Kokiri boys speak with Mido's voice and the other Kokiri girls with Fado's. Darunia speaks with Rauru's voice; both have it as adult Link only, and keep Link's as child Link. Everybody else has Link's.
 - **Dresses and skirts** are cloth on 48 characters, with the dress hung on the legs so that running and the sword stance no longer push the legs through. Hair and smaller pieces are cloth on 110 of the 115.
 - **New in v0.2.0, beyond the NPCs:** Dark Link, Skull Kid, Koume and Kotake (two forms), Twinrova, three Iron Knuckles, a Gibdo, a ReDead, two Moblins, a Wolfos, a Lizalfos, a cow, and Link as he looks in the opening. They are enemies' and other actors' models on Link's animations: playable, and odd in places.
 - **Everyone else:** expect visual faults. Only some of the 115 have been tested in play.
@@ -117,7 +117,7 @@ Each package comes with `SHA256SUMS.txt` (the sum of every file) and `patch-list
 
 - **Human work.** The idea, the design of the page and the picker, every decision between versions, and all testing in the game are the author's. Each feature was played and approved in game before it went in.
 - **Code.** The build scripts, tools and code patches were written with heavy help from Claude (Anthropic), under the author's direction, and checked in game by the author. All of it is in this repository.
-- **Voices.** The characters' voices (Saria, young Zelda, Mido, young Ruto, young and adult Malon, Fado, the Great Fairy, Darunia's son) were made with a locally run voice conversion model, [Seed-VC](https://github.com/Plachtaa/seed-vc) by Plachtaa, with its published pretrained weights (not trained or fine-tuned by the author). The input is Link's own voice clips from the game; the reference voice for each character is that character's own voice clips from the game. No other voice material was used.
+- **Voices.** The characters' voices (Saria, young Zelda, Mido, young Ruto, young and adult Malon, Fado, the Great Fairy, Darunia's son, Rauru) were made with a locally run voice conversion model, [Seed-VC](https://github.com/Plachtaa/seed-vc) by Plachtaa, with its published pretrained weights (not trained or fine-tuned by the author). The input is Link's own voice clips from the game; the reference voice for each character is that character's own voice clips from the game. No other voice material was used.
 - **Visuals.** No generated images. The portraits are captures of the game's own models, taken in game and cut out by a script. The hair and clothing colours are the game's own textures with their colours shifted by a script (`tools/texrecolor.py`; since v0.2.2 on your PC, by the tool in the zip).
 - **This page.** The text was drafted with Claude and edited by the author.
 
